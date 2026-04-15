@@ -2,7 +2,8 @@
 <html lang="id">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
     <title>MindAR Video Overlay</title>
 
     <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
@@ -26,6 +27,7 @@
         display: flex;
         gap: 10px;
         align-items: center;
+        flex-wrap: wrap;
       }
 
       button {
@@ -58,6 +60,7 @@
   <body>
     <div id="ui">
       <button id="startButton">Start AR</button>
+      <button id="stopButton">Stop AR</button>
       <div id="status">Siap</div>
     </div>
 
@@ -72,27 +75,32 @@
       <a-assets>
         <video
           id="arVideo"
-          src="./video.mp4"
+          src="./vidioakudanaldi.mp4"
           preload="auto"
-          loop
-          muted
           playsinline
           webkit-playsinline
+          muted
           crossorigin="anonymous"
         ></video>
       </a-assets>
 
-      <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+      <a-camera
+        position="0 0 0"
+        look-controls="enabled: false"
+        cursor="fuse: false; rayOrigin: mouse;"
+        raycaster="near: 10; far: 10000; objects: .clickable"
+      ></a-camera>
 
       <a-entity id="target" mindar-image-target="targetIndex: 0">
-        <a-plane
+        <a-video
           id="videoPlane"
           src="#arVideo"
-          position="0 0 0"
-          rotation="0 0 0"
           width="1"
           height="0.5625"
-        ></a-plane>
+          position="0 0 0"
+          rotation="0 0 0"
+          visible="false"
+        ></a-video>
       </a-entity>
     </a-scene>
 
@@ -101,40 +109,85 @@
         const sceneEl = document.querySelector("#scene");
         const targetEl = document.querySelector("#target");
         const startButton = document.querySelector("#startButton");
+        const stopButton = document.querySelector("#stopButton");
         const statusEl = document.querySelector("#status");
         const video = document.querySelector("#arVideo");
+        const videoPlane = document.querySelector("#videoPlane");
 
         let arSystem = null;
+        let isPlaying = false;
 
         sceneEl.addEventListener("loaded", () => {
           arSystem = sceneEl.systems["mindar-image-system"];
         });
 
+        sceneEl.addEventListener("arReady", () => {
+          statusEl.textContent = "AR siap. Arahkan ke foto target.";
+        });
+
+        sceneEl.addEventListener("arError", () => {
+          statusEl.textContent = "Gagal memulai AR.";
+        });
+
         startButton.addEventListener("click", async () => {
-          if (!arSystem) return;
+          if (!arSystem) {
+            statusEl.textContent = "Sistem AR belum siap.";
+            return;
+          }
+
           try {
             statusEl.textContent = "Memulai kamera...";
             await arSystem.start();
-            statusEl.textContent = "Arahkan kamera ke foto target";
+            statusEl.textContent = "Arahkan kamera ke foto target.";
           } catch (err) {
-            console.error(err);
-            statusEl.textContent = "Gagal memulai AR";
+            console.error("Gagal start AR:", err);
+            statusEl.textContent = "Gagal memulai AR.";
+          }
+        });
+
+        stopButton.addEventListener("click", async () => {
+          try {
+            if (arSystem) {
+              await arSystem.stop();
+            }
+            video.pause();
+            video.currentTime = 0;
+            videoPlane.setAttribute("visible", "false");
+            isPlaying = false;
+            statusEl.textContent = "AR dihentikan.";
+          } catch (err) {
+            console.error("Gagal stop AR:", err);
           }
         });
 
         targetEl.addEventListener("targetFound", async () => {
-          statusEl.textContent = "Target terdeteksi";
+          statusEl.textContent = "Target terdeteksi.";
+          videoPlane.setAttribute("visible", "true");
+
           try {
-            video.currentTime = 0;
-            await video.play();
+            if (!isPlaying) {
+              video.currentTime = 0;
+              await video.play();
+              isPlaying = true;
+            }
           } catch (err) {
             console.error("Video tidak bisa diputar:", err);
+            statusEl.textContent = "Video gagal diputar.";
           }
         });
 
         targetEl.addEventListener("targetLost", () => {
-          statusEl.textContent = "Target hilang";
+          statusEl.textContent = "Target hilang.";
           video.pause();
+          video.currentTime = 0;
+          videoPlane.setAttribute("visible", "false");
+          isPlaying = false;
+        });
+
+        video.addEventListener("ended", () => {
+          isPlaying = false;
+          videoPlane.setAttribute("visible", "false");
+          statusEl.textContent = "Video selesai.";
         });
       });
     </script>
